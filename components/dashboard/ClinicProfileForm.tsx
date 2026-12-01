@@ -5,6 +5,7 @@ import { ClinicPhotosUpload, type ClinicPhoto } from './PhotoUpload'
 import { SignedOutNotice } from './SignedOutNotice'
 import { can, type Tier } from '@/lib/entitlements'
 import { parseRange } from '@/components/clinics/ClinicHoursBar'
+import { formatPhoneInput } from '@/lib/format-phone'
 
 export type ClinicHoursForm = {
   mon: string
@@ -333,8 +334,8 @@ export function ClinicProfileForm({
             <input
               type="tel"
               value={form.phone}
-              onChange={(e) => set('phone', e.target.value)}
-              placeholder="(555) 000-0000"
+              onChange={(e) => set('phone', formatPhoneInput(e.target.value))}
+              placeholder="+1 (555) 000-0000"
               className={inputClass(fieldErrors.phone)}
             />
           </FormField>

@@ -20,6 +20,7 @@ import type { ClinicPhoto } from '@/components/dashboard/PhotoUpload'
 import { ClinicOnboardingChecklist } from '@/components/dashboard/ClinicOnboardingChecklist'
 import { computeClinicCompleteness } from '@/lib/clinic-completeness'
 import { ownedClinics } from '@/lib/owned-clinics'
+import { formatPhoneDisplay } from '@/lib/format-phone'
 
 export const metadata: Metadata = {
   title: { absolute: 'Clinic dashboard | injector.world' },
@@ -140,7 +141,8 @@ export default async function ClinicDashboardPage({ searchParams }: { searchPara
     acceptsInsurance: Boolean(clinic.acceptsInsurance),
     paymentMethods: clinic.paymentMethods || '',
     amenities: clinic.amenities || '',
-    phone: clinic.phone || '',
+    // Shown in the site's format; untouched, it is not sent on save (the form diffs against this).
+    phone: formatPhoneDisplay(clinic.phone) || '',
     email: clinic.email || '',
     emailPublic: Boolean(clinic.emailPublic),
     websiteUrl: clinic.websiteUrl || '',

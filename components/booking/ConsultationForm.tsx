@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { track } from '@/lib/analytics/client'
 import { FieldHint } from '@/components/shared/FieldHint'
+import { formatPhoneInput } from '@/lib/format-phone'
 
 /**
  * The consultation request form itself: validation, Turnstile, GTM events and
@@ -380,7 +381,16 @@ export function ConsultationForm({
       </Field>
 
       <Field label="Phone" optional error={fieldErrors.patientPhone}>
-        <input name="patientPhone" type="tel" autoComplete="tel" className={inputClass(fieldErrors.patientPhone)} />
+        <input
+          name="patientPhone"
+          type="tel"
+          autoComplete="tel"
+          inputMode="tel"
+          placeholder="+1 (555) 000-0000"
+          // Uncontrolled (read from FormData on submit), so format the field in place.
+          onChange={(e) => { e.currentTarget.value = formatPhoneInput(e.currentTarget.value) }}
+          className={inputClass(fieldErrors.patientPhone)}
+        />
       </Field>
 
       <Field label="Treatment of interest" error={fieldErrors.serviceId}>

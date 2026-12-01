@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useTurnstile } from '@/components/shared/useTurnstile'
+import { formatPhoneInput } from '@/lib/format-phone'
 
 const US_STATES = [
   'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA',
@@ -348,9 +349,9 @@ export function ClaimForm({ claimType, targetId, targetName, initialEmail = '', 
           type="tel"
           required
           value={fields.claimantPhone}
-          onChange={(v) => set('claimantPhone', v)}
+          onChange={(v) => set('claimantPhone', formatPhoneInput(v))}
           error={errors.claimantPhone}
-          placeholder="(555) 000-0000"
+          placeholder="+1 (555) 000-0000"
           autoComplete="tel"
           inputMode="tel"
         />
@@ -366,9 +367,9 @@ export function ClaimForm({ claimType, targetId, targetName, initialEmail = '', 
           type="tel"
           required
           value={fields.directPhone}
-          onChange={(v) => set('directPhone', v)}
+          onChange={(v) => set('directPhone', formatPhoneInput(v))}
           error={errors.directPhone}
-          placeholder="(555) 000-0000"
+          placeholder="+1 (555) 000-0000"
           autoComplete="tel"
           inputMode="tel"
         />
