@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { searchDirectory } from '@/lib/search-queries'
+import { parseSearchOrigin, searchDirectory } from '@/lib/search-queries'
 import { geocode } from '@/lib/geocode'
 import { RateLimiter, getIp } from '@/lib/rate-limit'
 
@@ -79,6 +79,8 @@ export async function GET(req: NextRequest) {
       lat,
       lng,
       radiusMiles,
+      // "Use my location": the device point, in the url like everything else here.
+      origin: parseSearchOrigin(sp.get('at')),
       page,
       limit,
       // When geo=1, let searchDirectory geocode a typed ZIP and fall back to a

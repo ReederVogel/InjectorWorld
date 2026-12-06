@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { fetchSuggest, searchHref, isSearchModifierSuggestion, type Suggestion } from '@/lib/search-client'
+import {
+  fetchSuggest,
+  searchHref,
+  searchHrefTwoField,
+  isSearchModifierSuggestion,
+  withSavedPlace,
+  type Suggestion,
+} from '@/lib/search-client'
+import { readSavedNearMe } from '@/components/shared/useNearMe'
 
 const TYPE_LABEL: Record<Suggestion['type'], string> = {
   service: 'Service',
@@ -61,7 +69,10 @@ export function HeaderSearchBar({
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setOpen(false)
-    router.push(searchHref(query))
+    // "botox near me" runs from the visitor's saved place when there is one
+    // (2026-12-06); everything else is the plain query, as before.
+    const placed = withSavedPlace(query, '', readSavedNearMe())
+    router.push(placed.where ? searchHrefTwoField(query, placed.where, placed.at) : searchHref(query))
   }
 
   function goToSuggestion(s: Suggestion) {

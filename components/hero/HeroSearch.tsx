@@ -10,10 +10,13 @@ import {
   fetchSearchResults,
   searchHrefTwoField,
   isSearchModifierSuggestion,
+  placeLabel,
+  withSavedPlace,
   type Suggestion,
 } from '@/lib/search-client'
 import { LazyMapMount } from '@/components/shared/LazyMapMount'
-import { readSavedNearMe } from '@/components/shared/useNearMe'
+import { readSavedNearMe, type NearMePlace } from '@/components/shared/useNearMe'
+import { WhereLocateButton } from '@/components/search/WhereLocateButton'
 
 const HeroMap = dynamic(() => import('./HeroMap').then((m) => m.HeroMap), {
   ssr: false,
@@ -239,6 +242,11 @@ export function HeroSearch() {
   const [whereSuggestions, setWhereSuggestions] = useState<Suggestion[]>([])
   const [whereOpen, setWhereOpen] = useState(false)
   const [whereFocusIdx, setWhereFocusIdx] = useState(-1)
+  // The visitor's saved place (typed ZIP or "Use my location"), read after
+  // mount so the served HTML never differs. Searches run from its point while
+  // Where holds its ZIP (withSavedPlace).
+  const [savedPlace, setSavedPlace] = useState<NearMePlace | null>(null)
+  const [locateError, setLocateError] = useState<string | null>(null)
 
   // ── Live results panel ────────────────────────────────────────────────────
   const [panelOpen, setPanelOpen] = useState(false)
@@ -284,7 +292,8 @@ export function HeroSearch() {
     // wins over the IP guess, in the same "ZIP, City, ST" form.
     const saved = readSavedNearMe()
     if (saved) {
-      if (!whereEditedRef.current) setWhereQuery([saved.zip, saved.city, saved.stateCode].filter(Boolean).join(', '))
+      setSavedPlace(saved)
+      if (!whereEditedRef.current) setWhereQuery(placeLabel(saved))
       return
     }
     let cancelled = false
@@ -332,8 +341,9 @@ export function HeroSearch() {
     const ctrl = new AbortController()
     setLoading(true)
     const id = setTimeout(async () => {
+      const placed = withSavedPlace(whatQuery, whereQuery, savedPlace)
       const res = await fetchSearchResults(
-        { q: whatQuery.trim(), location: whereQuery.trim(), limit: 30 },
+        { q: whatQuery.trim(), location: placed.where, at: placed.at, limit: 30 },
         ctrl.signal,
       )
       if (res) {
@@ -349,7 +359,7 @@ export function HeroSearch() {
       setLoading(false)
     }, 250)
     return () => { clearTimeout(id); ctrl.abort() }
-  }, [whatQuery, whereQuery, panelOpen])
+  }, [whatQuery, whereQuery, savedPlace, panelOpen])
 
   // The directory is clinics-only as of 2026-08-24 (Providers collection removed).
   const headlineCount = clinicTotal
@@ -391,15 +401,28 @@ export function HeroSearch() {
     setTimeout(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }, [])
 
+  /** The /search url for these fields, from the saved place's point when Where is that place. */
+  function hrefFor(what: string, where: string): string {
+    const placed = withSavedPlace(what, where, savedPlace)
+    return searchHrefTwoField(what, placed.where, placed.at)
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const what = whatQuery.trim()
     const where = whereQuery.trim()
     if (what || where) {
-      router.push(searchHrefTwoField(what, where))
+      router.push(hrefFor(what, where))
     } else {
       openPanel()
     }
+  }
+
+  function applyLocatedPlace(place: NearMePlace) {
+    whereEditedRef.current = true
+    setSavedPlace(place)
+    setWhereQuery(placeLabel(place))
+    setWhereOpen(false)
   }
 
   function pickWhatSuggestion(s: Suggestion) {
@@ -426,7 +449,7 @@ export function HeroSearch() {
   function pickPopular(t: string) {
     setWhatQuery(t)
     setWhatOpen(false)
-    router.push(searchHrefTwoField(t, whereQuery))
+    router.push(hrefFor(t, whereQuery))
   }
 
   function makeKeyHandler(
@@ -527,7 +550,7 @@ export function HeroSearch() {
             autoComplete="address-level2"
             type="text"
             value={whereQuery}
-            onChange={(e) => { whereEditedRef.current = true; setWhereQuery(e.target.value); setWhereOpen(true) }}
+            onChange={(e) => { whereEditedRef.current = true; setWhereQuery(e.target.value); setWhereOpen(true); setLocateError(null) }}
             onFocus={() => setWhereOpen(true)}
             onKeyDown={handleWhereKeyDown}
             placeholder="City, ZIP, or state"
@@ -538,6 +561,7 @@ export function HeroSearch() {
             aria-controls="hero-where-list"
             role="combobox"
           />
+          <WhereLocateButton onLocated={applyLocatedPlace} onError={setLocateError} />
           {/* Clear button (client request 2026-08-01). The location is prefilled
               from the visitor's IP, so the first thing many people need to do is
               wipe a guess they did not ask for. Focus returns to the input so they
@@ -581,6 +605,11 @@ export function HeroSearch() {
           Search
         </button>
       </form>
+      {locateError && (
+        <p className="mt-2 text-body-sm text-state-error" role="status">
+          {locateError}
+        </p>
+      )}
 
       {/* Trending chips: brands and treatments, one row each (client request
           2026-08-01). They used to wrap onto 2-3 lines each and pushed the page
@@ -638,7 +667,7 @@ export function HeroSearch() {
               </div>
               <div className="flex items-center gap-4">
                 <Link
-                  href={searchHrefTwoField(whatQuery, whereQuery)}
+                  href={hrefFor(whatQuery, whereQuery)}
                   className="text-body-sm font-semibold text-brand-accent hover:underline inline-flex items-center gap-1"
                 >
                   View full results

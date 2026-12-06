@@ -236,11 +236,29 @@ export type SearchPageRequest = {
    * when the search has one. See SearchParams.distance.
    */
   distance?: SearchDistance
+  /** The visitor's device point from "Use my location" (`at`). See SearchParams.origin. */
+  origin?: { lat: number; lng: number }
   filtersActive: boolean
 }
 
 /** The Distance picked in the /search filter panel. */
 export type SearchDistance = number | 'any'
+
+/**
+ * A url `at` ("40.758,-73.986") as a point, or undefined when missing or junk.
+ * Its numbers reach SQL as literals (the search-sql.ts contract), so only plain
+ * decimals in range pass.
+ */
+export function parseSearchOrigin(raw: string | null): { lat: number; lng: number } | undefined {
+  const m = (raw ?? '').trim().match(/^(-?\d{1,3}(?:\.\d{1,8})?),(-?\d{1,3}(?:\.\d{1,8})?)$/)
+  if (!m) return undefined
+  const lat = Math.round(Number(m[1]) * 1e4) / 1e4
+  const lng = Math.round(Number(m[2]) * 1e4) / 1e4
+  return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : undefined
+}
+
+/** Farthest a device point may sit from the searched ZIP's centre and still be used (as lib/nearest-zip.ts). */
+const ORIGIN_MAX_MILES = 25
 
 /** Largest radius /search accepts from the url. Above it the choice is ignored. */
 const MAX_PANEL_RADIUS_MILES = 100
@@ -301,6 +319,7 @@ export function readSearchPageRequest(sp: URLSearchParams): SearchPageRequest {
     hasQuery,
     filters,
     distance,
+    origin: parseSearchOrigin(sp.get('at')),
     // A Distance in miles narrows the list, so an empty result offers "Clear
     // filters" even when no coordinates travelled with it. "Any distance" only
     // ever widens, so it does not count.
@@ -331,6 +350,7 @@ export function searchPageResults(
     // Only page 1 renders the filter panel that needs the search's own place.
     wantDistanceOrigin: page === 1,
     visitorLocation,
+    origin: req.origin,
   })
 }
 
@@ -389,6 +409,14 @@ export type SearchParams = {
    * keeps the panel's own point in `filters`, as it always has.
    */
   distance?: SearchDistance
+  /**
+   * "Use my location" (2026-12-06): the visitor's device point, sent with the
+   * ZIP it resolved to. When the search is centred on a ZIP and this point is
+   * within ORIGIN_MAX_MILES of that ZIP's centre, the radius and every distance
+   * are measured from here instead, as on the near-me listings; the ZIP still
+   * leads the list and names the place. Otherwise ignored.
+   */
+  origin?: { lat: number; lng: number }
   /**
    * Return `distanceOrigin` (the point the panel measures Distance from). Costs
    * one extra, cached query for a city search, so only page 1 asks for it.
@@ -995,6 +1023,18 @@ export async function searchDirectory(params: SearchParams): Promise<SearchResul
   // A ZIP-centred search with no radius passed in lists the ZIP's own clinics
   // first, and starts at the first rung of the ladder.
   zipCenter = safeZip(zipCenter)
+  // The device point that ZIP came from ("Use my location"): measure from it,
+  // like the near-me listings. Only near that ZIP, so a stale or hand-edited
+  // `at` can never move a search somewhere else.
+  const origin = params.origin
+  if (
+    zipCenter && hasGeo && origin &&
+    Number.isFinite(origin.lat) && Number.isFinite(origin.lng) &&
+    69 * Math.hypot(origin.lat - lat!, (origin.lng - lng!) * Math.cos((lat! * Math.PI) / 180)) <= ORIGIN_MAX_MILES
+  ) {
+    lat = origin.lat
+    lng = origin.lng
+  }
   const zipFirst = !!zipCenter && params.radiusMiles == null
   if (zipFirst) radiusMeters = ZIP_SEARCH_RADIUS_LADDER[0] * METERS_PER_MILE
   // A Distance picked in the panel is measured from this place and replaces

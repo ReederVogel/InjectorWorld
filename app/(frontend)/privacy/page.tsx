@@ -34,7 +34,7 @@ export default function PrivacyPage() {
             </div>
             <div>
               <h2>Your location</h2>
-              <p>To show clinics near you, we estimate your general area (city and ZIP code) from your IP address. If you choose &ldquo;Use my location&rdquo;, your browser asks your permission and then shares your device location with us, rounded to about 100 meters (330 feet). We use it only to find your ZIP code and sort clinics by distance. It is saved in your own browser so your next visit opens in the same place, and we do not store it in your account or our database. You can change or clear it at any time with the Change button beside your ZIP, and turn off location access in your browser settings.</p>
+              <p>To show clinics near you, we estimate your general area (city and ZIP code) from your IP address. If you choose &ldquo;Use my location&rdquo;, your browser asks your permission and then shares your device location with us, rounded to about 100 meters (330 feet). We use it only to find your ZIP code and sort clinics by distance. It is saved in your own browser so your next visit opens in the same place, and we do not store it in your account or our database. When you search from your location, this rounded point is also part of the search page address, which our analytics can see. You can change or clear it at any time with the Change button beside your ZIP, and turn off location access in your browser settings.</p>
             </div>
             <div>
               <h2>How we use it</h2>

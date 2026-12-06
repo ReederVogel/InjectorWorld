@@ -130,6 +130,7 @@ export default async function SearchPage({
               defaultWhere={location}
               keepPlace={location ? undefined : { state: barState, city: barCity }}
               autoFocus={!hasQuery}
+              prefillSaved={!hasQuery}
             />
           </div>
         </section>

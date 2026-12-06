@@ -2,7 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { fetchSuggest, isSearchModifierSuggestion, searchHrefTwoField, type Suggestion } from '@/lib/search-client'
+import {
+  fetchSuggest,
+  isSearchModifierSuggestion,
+  placeLabel,
+  searchHrefTwoField,
+  withSavedPlace,
+  type Suggestion,
+} from '@/lib/search-client'
+import { readSavedNearMe, type NearMePlace } from '@/components/shared/useNearMe'
+import { WhereLocateButton } from './WhereLocateButton'
 
 const TYPE_LABEL: Record<Suggestion['type'], string> = {
   service: 'Service',
@@ -71,12 +80,17 @@ function SuggestList({
  * field is never thrown away. A new search starts clean: the listing filters
  * are not carried over, as with the omnibox it replaces. A state or city
  * picked in the page's own dropdown is kept while the where field is empty.
+ *
+ * "Use my location" (2026-12-06): the same Where button as the homepage, and
+ * the same saved place. A search whose Where is that place carries its point,
+ * so distances match the near-me listings (withSavedPlace).
  */
 export function SearchTwoField({
   defaultWhat = '',
   defaultWhere = '',
   keepPlace,
   autoFocus = false,
+  prefillSaved = false,
   className = '',
 }: {
   defaultWhat?: string
@@ -84,6 +98,8 @@ export function SearchTwoField({
   /** The page dropdown's state and city, kept when the where field is left empty. */
   keepPlace?: { state?: string; city?: string }
   autoFocus?: boolean
+  /** Start an empty Where from the visitor's saved place, as the homepage does. Only for an empty /search. */
+  prefillSaved?: boolean
   className?: string
 }) {
   const router = useRouter()
@@ -97,6 +113,9 @@ export function SearchTwoField({
   const [whereSuggestions, setWhereSuggestions] = useState<Suggestion[]>([])
   const [whereOpen, setWhereOpen] = useState(false)
   const [whereFocusIdx, setWhereFocusIdx] = useState(-1)
+  // Read after mount, so the served HTML never differs.
+  const [savedPlace, setSavedPlace] = useState<NearMePlace | null>(null)
+  const [locateError, setLocateError] = useState<string | null>(null)
 
   const wrapperRef = useRef<HTMLDivElement>(null)
   const whereInputRef = useRef<HTMLInputElement>(null)
@@ -105,6 +124,15 @@ export function SearchTwoField({
   // defaults; the fields follow them rather than keeping the last one typed.
   useEffect(() => setWhatQuery(defaultWhat), [defaultWhat])
   useEffect(() => setWhereQuery(defaultWhere), [defaultWhere])
+
+  // After the effects above, so an empty page's prefill is not reset to ''.
+  useEffect(() => {
+    const saved = readSavedNearMe()
+    setSavedPlace(saved)
+    if (saved && prefillSaved && !defaultWhere) setWhereQuery(placeLabel(saved))
+    // Mount only: later searches bring their own Where.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -156,8 +184,9 @@ export function SearchTwoField({
     setWhatOpen(false)
     setWhereOpen(false)
     const what = whatQuery.trim()
-    const where = whereQuery.trim()
-    let href = searchHrefTwoField(what, where)
+    const placed = withSavedPlace(what, whereQuery, savedPlace)
+    const where = placed.where
+    let href = searchHrefTwoField(what, where, placed.at)
     if (!where && (keepPlace?.state || keepPlace?.city)) {
       const params = new URLSearchParams(href.split('?')[1] ?? '')
       if (keepPlace.state) params.set('state', keepPlace.state)
@@ -267,6 +296,7 @@ export function SearchTwoField({
             onChange={(e) => {
               setWhereQuery(e.target.value)
               setWhereOpen(true)
+              setLocateError(null)
             }}
             onFocus={() => setWhereOpen(true)}
             onKeyDown={keyHandler(whereSuggestions, whereOpen, whereFocusIdx, setWhereFocusIdx as any, setWhereOpen, pickWhereSuggestion)}
@@ -277,6 +307,14 @@ export function SearchTwoField({
             aria-autocomplete="list"
             aria-controls="search-page-where-list"
             role="combobox"
+          />
+          <WhereLocateButton
+            onLocated={(place) => {
+              setSavedPlace(place)
+              setWhereQuery(placeLabel(place))
+              setWhereOpen(false)
+            }}
+            onError={setLocateError}
           />
           {whereQuery && (
             <button
@@ -314,6 +352,11 @@ export function SearchTwoField({
           Search
         </button>
       </form>
+      {locateError && (
+        <p className="mt-2 text-body-sm text-state-error" role="status">
+          {locateError}
+        </p>
+      )}
     </div>
   )
 }
