@@ -30,7 +30,8 @@ const csp = [
   // Cloudflare Turnstile CAPTCHA widget is loaded from challenges.cloudflare.com.
   // Google Maps JS API bootstraps itself via a <script src="maps.googleapis.com">
   // tag that then injects further script elements from maps.gstatic.com.
-  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://*.googletagmanager.com https://maps.googleapis.com https://*.gstatic.com${isDev ? " 'unsafe-eval'" : ''}`,
+  // Microsoft Clarity (a Custom HTML tag in GTM): www.clarity.ms/tag/<id> loads scripts.clarity.ms/.../clarity.js.
+  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://*.googletagmanager.com https://maps.googleapis.com https://*.gstatic.com https://www.clarity.ms https://scripts.clarity.ms${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   [
@@ -75,6 +76,9 @@ const csp = [
     'https://*.google-analytics.com',
     'https://*.g.doubleclick.net',
     'https://*.google.com',
+    // Microsoft Clarity (loaded via GTM): sync pixel + Bing match.
+    'https://*.clarity.ms',
+    'https://c.bing.com',
   ].join(' '),
   [
     "connect-src 'self'",
@@ -94,6 +98,9 @@ const csp = [
     'https://*.analytics.google.com',
     'https://*.g.doubleclick.net',
     'https://*.google.com',
+    // Microsoft Clarity: session uploads (e.g. k.clarity.ms/collect). c.bing.com is in Microsoft's CSP list too.
+    'https://*.clarity.ms',
+    'https://c.bing.com',
   ].join(' '),
   // Google Maps' vector renderer creates its tile/shader worker from a blob URL.
   "worker-src 'self' blob:",
