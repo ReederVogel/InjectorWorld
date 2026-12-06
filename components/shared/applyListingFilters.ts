@@ -228,7 +228,8 @@ export function withNearMeDefault(
     // centre (the panel's point on a pillar page), so the ZIP's clinics still
     // lead and the "N clinics in 77098" line stays, as on /search. It used to
     // vanish the moment any Distance was picked, and did not come back even
-    // on 3 mi. Only when the point really is that ZIP's centre.
+    // on 3 mi. Only when the point really is the near-me point (the ZIP centre,
+    // or the device point after "Use my location").
     const atZipCentre =
       filters.lat != null &&
       filters.lng != null &&
@@ -304,8 +305,10 @@ export function toServerFilterParams(filters: ListingFilterValues): URLSearchPar
  *
  * The cache does not lose much. The near-me default now sends the centre of
  * the visitor's ZIP, so everyone in one ZIP shares one key. The point is a ZIP
- * centre or the geo provider's pin for an IP block, never the visitor's own
- * position, so nothing precise lands in URLs or logs.
+ * centre or the geo provider's pin for an IP block, or, after the visitor
+ * presses "Use my location" (2026-12-06), their device point already rounded
+ * to 3 decimals (about 100 m) by locateVisitor. Those requests get a key of
+ * their own; radius queries are the cheap, index-bounded kind.
  */
 function roundForCache(value: number): string {
   return String(Number(value.toFixed(4)))

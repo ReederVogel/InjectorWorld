@@ -14,6 +14,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  *   1. localStorage -- synchronous, no network, no wait for a repeat visitor.
  *   2. GET /api/geo/ip -- one request, given up on after RESOLVE_TIMEOUT_MS.
  *   3. nothing: the page keeps its national fallback list.
+ * A press of "Use my location" (locate, 2026-12-06) or a typed ZIP (setZip)
+ * replaces whatever these found and is saved for step 1 next time.
  *
  * The ZIP never enters the URL and nothing here navigates. All of this is
  * post-hydration, so the served HTML is unchanged and a crawler (which has no
@@ -38,7 +40,18 @@ export type NearMeStatus =
   /** Nothing could be resolved (non-US, VPN, blocked, timed out). */
   | 'none'
 
-export type NearMeSource = 'saved' | 'ip' | 'none'
+export type NearMeSource = 'saved' | 'ip' | 'gps' | 'none'
+
+/** How a "Use my location" press ended (2026-12-06). */
+export type LocateResult =
+  /** Located; the listing moves to the device point and its ZIP. */
+  | 'ok'
+  /** The visitor blocked or dismissed the browser's prompt. */
+  | 'denied'
+  /** No fix in time, no geolocation, or the ZIP lookup failed. */
+  | 'unavailable'
+  /** Located, but no US ZIP is near that point. */
+  | 'outside'
 
 export type NearMePlace = {
   zip: string
@@ -58,6 +71,8 @@ export type NearMeState = {
   source: NearMeSource
   /** Resolves false when the ZIP is not in the dataset; state is left alone. */
   setZip: (zip: string) => Promise<boolean>
+  /** Device location from a click. State is left alone unless it returns 'ok'. */
+  locate: () => Promise<LocateResult>
   clear: () => void
 }
 
@@ -86,8 +101,11 @@ function isFiniteNumber(value: unknown): value is number {
  * Every read and write is wrapped: private mode, blocked site data and a few
  * embedded webviews all throw on access, and the page must render correctly
  * with no stored value rather than break.
+ *
+ * Exported for the homepage (FeaturedClinicsSection, HeroSearch), so a place
+ * the visitor chose on any page is the place every page uses.
  */
-function readSaved(): NearMePlace | null {
+export function readSavedNearMe(): NearMePlace | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
@@ -173,6 +191,90 @@ async function fetchZipCentre(zip: string, signal?: AbortSignal): Promise<ZipCen
   }
 }
 
+/**
+ * Device location -> the nearest ZIP, for the "Use my location" button
+ * (2026-12-06, founder call).
+ *
+ * Only ever called from a click. The browser's permission prompt is never
+ * shown on page load: a visitor who blocks it can never be asked again, so the
+ * one chance is the moment they ask for it.
+ *
+ * The saved place keeps the DEVICE point, not the ZIP centre, so distances on
+ * the cards are measured from where the visitor is (founder call: the GPS
+ * point when the visitor allowed it; a typed ZIP or the IP still measure from
+ * the ZIP centre). Rounded to 3 decimals, about 100 m: finer than the 0.1 mile
+ * a card prints, coarse enough that a home address never lands in a request
+ * url or log. Saved exactly like a typed ZIP, so it stays until the visitor
+ * changes or clears it, and NearMeBoot uses it on the next visit.
+ */
+export async function locateVisitor(): Promise<{ result: LocateResult; place: NearMePlace | null }> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return { result: 'unavailable', place: null }
+
+  let coords: GeolocationCoordinates
+  try {
+    coords = (
+      await new Promise<GeolocationPosition>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 5 * 60 * 1000,
+        }),
+      )
+    ).coords
+  } catch (err) {
+    // 1 = PERMISSION_DENIED (blocked, or the prompt dismissed); 2 and 3 = no fix, timed out.
+    return { result: (err as GeolocationPositionError)?.code === 1 ? 'denied' : 'unavailable', place: null }
+  }
+
+  const lat = Number(coords.latitude.toFixed(3))
+  const lng = Number(coords.longitude.toFixed(3))
+  let data: any = null
+  try {
+    const res = await fetch(`/api/geo/reverse?lat=${lat}&lng=${lng}`)
+    data = res.ok ? await res.json() : null
+  } catch {
+    /* network failure: reported as unavailable below */
+  }
+  if (!data) return { result: 'unavailable', place: null }
+  if (!data.found || typeof data.zip !== 'string' || !/^\d{5}$/.test(data.zip)) return { result: 'outside', place: null }
+
+  const place: NearMePlace = {
+    zip: data.zip,
+    city: typeof data.city === 'string' ? data.city : null,
+    stateCode: typeof data.state === 'string' ? data.state : null,
+    lat,
+    lng,
+  }
+  writeSaved(place)
+  return { result: 'ok', place }
+}
+
+/**
+ * Whether to offer "Use my location": the browser has geolocation and has not
+ * blocked it for this site. False in the served HTML and the first client
+ * render (decided after mount), so hydration always matches. `recheck` hides
+ * the button once a press ends in a block, since it could only fail again.
+ */
+export function useCanLocate(enabled = true): { canLocate: boolean; recheck: () => void } {
+  const [canLocate, setCanLocate] = useState(false)
+
+  const recheck = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return setCanLocate(false)
+    // Older Safari has no Permissions API: offer the button and let the click decide.
+    if (!navigator.permissions?.query) return setCanLocate(true)
+    navigator.permissions
+      .query({ name: 'geolocation' })
+      .then((s) => setCanLocate(s.state !== 'denied'))
+      .catch(() => setCanLocate(true))
+  }, [])
+
+  useEffect(() => {
+    if (enabled) recheck()
+  }, [enabled, recheck])
+
+  return { canLocate: enabled && canLocate, recheck }
+}
+
 export function useNearMe(): NearMeState {
   const [status, setStatus] = useState<NearMeStatus>('idle')
   const [place, setPlace] = useState<NearMePlace | null>(null)
@@ -183,7 +285,7 @@ export function useNearMe(): NearMeState {
   const overriddenRef = useRef(false)
 
   useIsomorphicLayoutEffect(() => {
-    const saved = readSaved()
+    const saved = readSavedNearMe()
     if (saved) {
       setPlace(saved)
       setSource('saved')
@@ -317,6 +419,18 @@ export function useNearMe(): NearMeState {
     return true
   }, [])
 
+  const locate = useCallback(async (): Promise<LocateResult> => {
+    const { result, place: next } = await locateVisitor()
+    if (next) {
+      // Same as a typed ZIP: a late IP answer must not overwrite it.
+      overriddenRef.current = true
+      setPlace(next)
+      setSource('gps')
+      setStatus('ready')
+    }
+    return result
+  }, [])
+
   const clear = useCallback(() => {
     clearSaved()
     overriddenRef.current = true
@@ -334,6 +448,7 @@ export function useNearMe(): NearMeState {
     lng: place?.lng ?? null,
     source,
     setZip,
+    locate,
     clear,
   }
 }

@@ -13,6 +13,7 @@ import {
   type Suggestion,
 } from '@/lib/search-client'
 import { LazyMapMount } from '@/components/shared/LazyMapMount'
+import { readSavedNearMe } from '@/components/shared/useNearMe'
 
 const HeroMap = dynamic(() => import('./HeroMap').then((m) => m.HeroMap), {
   ssr: false,
@@ -279,6 +280,13 @@ export function HeroSearch() {
   // button) -- skipped if the user already started typing their own location
   // before the lookup resolves.
   useEffect(() => {
+    // A place the visitor chose (a typed ZIP or "Use my location", 2026-12-06)
+    // wins over the IP guess, in the same "ZIP, City, ST" form.
+    const saved = readSavedNearMe()
+    if (saved) {
+      if (!whereEditedRef.current) setWhereQuery([saved.zip, saved.city, saved.stateCode].filter(Boolean).join(', '))
+      return
+    }
     let cancelled = false
     fetch('/api/geo/ip')
       .then((r) => r.json())

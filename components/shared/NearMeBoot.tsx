@@ -32,7 +32,8 @@ import { NEAR_ME_RADIUS_LADDER } from '@/lib/merit'
  * the moment a place is known, a saved ZIP straight away or the geo answer when
  * it lands, and parks it on window.__iwNearMeList. The URL is built the way the
  * listing builds its own default near-me request: the ZIP centre (never the IP
- * point), coordinates at 4 decimals (roundForCache), the first rung of
+ * point; a saved "Use my location" place carries the device point instead,
+ * 2026-12-06), coordinates at 4 decimals (roundForCache), the first rung of
  * NEAR_ME_RADIUS_LADDER and, since 2026-09-28, the ZIP itself (its clinics
  * lead; toServerFilterParams sends it). lib/near-me-prefetch.ts uses the parked answer only
  * when the listing's own URL is identical, so ordering, the ladder and the

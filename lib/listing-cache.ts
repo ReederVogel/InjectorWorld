@@ -24,6 +24,11 @@
  * to one cache key. The first visitor pays the full query; everyone behind them
  * for the next 5 minutes is served from memory.
  *
+ * Exception (2026-12-06): a visitor who pressed "Use my location" sends their
+ * device point (3 decimals, about 100 m), so their requests rarely share a key.
+ * They still go through this cache (bounded, oldest out first) and they are
+ * the cheap radius queries, not the full-table distance sort above.
+ *
  * These responses are a pure function of the query string. No cookie, no
  * session, no user field. That is what makes both layers below safe, and it is
  * the property to re-check before adding anything personalized to a listing.

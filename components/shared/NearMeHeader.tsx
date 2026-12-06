@@ -2,7 +2,14 @@
 
 import { useState } from 'react'
 import { NEAR_ME_RADIUS_LADDER } from '@/lib/merit'
-import type { NearMeState } from './useNearMe'
+import { useCanLocate, type LocateResult, type NearMeState } from './useNearMe'
+
+/** What to tell a visitor whose "Use my location" press did not work. The ZIP box opens beside it. */
+const LOCATE_ERRORS: Record<Exclude<LocateResult, 'ok'>, string> = {
+  denied: 'Location was not shared. Enter your ZIP instead.',
+  unavailable: 'We could not get your location. Enter your ZIP instead.',
+  outside: 'We could not find a US ZIP near your location. Enter your ZIP instead.',
+}
 
 /** "1 mile", "3 miles": the Distance control has offered 1 mile since 2026-09-29. */
 const milesText = (miles: number | null | undefined) => `${miles} ${miles === 1 ? 'mile' : 'miles'}`
@@ -64,6 +71,10 @@ export function NearMeHeader({
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  // "Use my location" (2026-12-06): offered only where the browser can and has
+  // not blocked it. The prompt appears on this click, never on page load.
+  const { canLocate, recheck } = useCanLocate(enabled)
+  const [locating, setLocating] = useState(false)
 
   const hasZip = enabled && near.status === 'ready' && Boolean(near.zip)
   const located = hasZip && radiusMiles != null
@@ -110,6 +121,23 @@ export function NearMeHeader({
     setDraft('')
   }
 
+  async function locateMe() {
+    if (locating) return
+    setLocating(true)
+    setError(null)
+    const result = await near.locate()
+    setLocating(false)
+    if (result === 'ok') {
+      setOpen(false)
+      setDraft('')
+      return
+    }
+    // Nothing changed in the list. Offer the ZIP box with the reason.
+    setOpen(true)
+    setError(LOCATE_ERRORS[result])
+    if (result === 'denied') recheck()
+  }
+
   return (
     <div className="mb-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -122,18 +150,31 @@ export function NearMeHeader({
         )}
 
         {enabled && (
-          <button
-            type="button"
-            onClick={() => {
-              setOpen((v) => !v)
-              setError(null)
-            }}
-            // py-0.5 makes the tap target 24px tall on phones (was 20px,
-            // QA IW-DFOU 2026-10-14). The text size is unchanged.
-            className="py-0.5 text-body-sm font-medium text-brand-accent hover:underline"
-          >
-            {hasZip ? 'Change' : 'Set your ZIP'}
-          </button>
+          <span className="flex flex-wrap items-baseline gap-x-4">
+            {/* Ink, not mint: "Change" beside it is the accent (one per viewport). */}
+            {canLocate && (
+              <button
+                type="button"
+                onClick={locateMe}
+                disabled={locating}
+                className="py-0.5 text-body-sm font-medium text-ink-secondary hover:text-ink-primary hover:underline disabled:opacity-60"
+              >
+                {locating ? 'Locating...' : 'Use my location'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen((v) => !v)
+                setError(null)
+              }}
+              // py-0.5 makes the tap target 24px tall on phones (was 20px,
+              // QA IW-DFOU 2026-10-14). The text size is unchanged.
+              className="py-0.5 text-body-sm font-medium text-brand-accent hover:underline"
+            >
+              {hasZip ? 'Change' : 'Set your ZIP'}
+            </button>
+          </span>
         )}
       </div>
 
