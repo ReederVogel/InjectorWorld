@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getPayloadInstance } from '@/lib/payload-server'
-import { nearestZip } from '@/lib/zip-lookup'
+import { nearestZip } from '@/lib/nearest-zip'
 import { RateLimiter, enforceLimit } from '@/lib/rate-limit'
 
 /**
@@ -8,8 +8,9 @@ import { RateLimiter, enforceLimit } from '@/lib/rate-limit'
  * button on the near-me listings and the homepage (2026-12-06).
  *
  * The browser sends its point already rounded to 3 decimals (about 100 m), so
- * nothing finer than a block reaches this server or its logs. Reads the local
- * zip_codes table through the app's own pool: no outbound call.
+ * nothing finer than a block reaches this server or its logs. The ZIP comes
+ * from bundled Census ZIP points (lib/nearest-zip.ts), its city and state from
+ * the local zip_codes table: no outbound call.
  *
  * Response shape matches /api/geo/zip: { found, zip, city, state, lat, lng },
  * where lat/lng are the ZIP's centre. Always 200 for an answer; found: false

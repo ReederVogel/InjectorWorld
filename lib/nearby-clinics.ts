@@ -120,5 +120,10 @@ export async function getNearbyClinics(lat: number, lng: number, limit = 6): Pro
     .filter((c) => c.city && c.state)
     .map((c) => mapRow(c, slugMap, 0, distByClinic.get(Number(c.id)) ?? 0))
 
-  return rankClinics(mapped, { useDistance: true }).slice(0, limit)
+  // Ranking picks WHICH clinics (the best of the nearest 30); the cards then
+  // read nearest first, since each one prints its distance (2026-12-06; was
+  // ranking order, e.g. 0.4, 0.3, 1.2 mi). Same rule as the near-me listings.
+  return rankClinics(mapped, { useDistance: true })
+    .slice(0, limit)
+    .sort((a, b) => (a.distanceMiles ?? Infinity) - (b.distanceMiles ?? Infinity))
 }
