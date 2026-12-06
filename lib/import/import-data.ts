@@ -4,7 +4,7 @@ import {
   str, num, int, bool, isoDate, list, listOfObj, commaOrSemiList, commaOrSemiListOfObj, titleCase,
   kebab, providerSlug, clinicSlug, normalizeCity, brandSlugFor, serviceSlugFor,
   isValidZip, isValidLat, isValidLng, normalizePhone, validateZipLocation,
-  classifyCityValue, classifyAddressValue,
+  classifyCityValue, classifyAddressValue, stripTracking,
 } from './helpers'
 
 export type AlertInput = {
@@ -553,8 +553,8 @@ async function importClinics(payload: Payload, rows: Row[], maps: Maps, report: 
       appleMapsUrl: str(r.apple_maps_url),
       phone: phoneN.value,
       email: str(r.email),
-      websiteUrl: str(r.website_url),
-      bookingUrl: str(r.booking_url),
+      websiteUrl: stripTracking(str(r.website_url)),
+      bookingUrl: stripTracking(str(r.booking_url)),
       instagramUrl: str(r.instagram_url),
       tiktokUrl: str(r.tiktok_url),
       facebookUrl: str(r.facebook_url),

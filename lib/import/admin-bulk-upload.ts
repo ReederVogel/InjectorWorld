@@ -1,5 +1,6 @@
 import type pg from 'pg'
 import { recomputeClinicReviewAggregates } from '../review-aggregates'
+import { stripTracking } from './helpers'
 import {
   processReviewCsvRows,
   type ReviewCsvRow,
@@ -349,8 +350,8 @@ function clinicRow(row: CsvRow, line: number, batch: string): { value?: Record<s
       apple_maps_url: text(row.apple_maps_url ?? row.appleMapsUrl),
       phone: text(row.phone),
       email: text(row.email),
-      website_url: text(row.website_url ?? row.websiteUrl),
-      booking_url: text(row.booking_url ?? row.bookingUrl),
+      website_url: stripTracking(text(row.website_url ?? row.websiteUrl)),
+      booking_url: stripTracking(text(row.booking_url ?? row.bookingUrl)),
       instagram_url: text(row.instagram_url ?? row.instagramUrl),
       tiktok_url: text(row.tiktok_url ?? row.tiktokUrl),
       facebook_url: text(row.facebook_url ?? row.facebookUrl),

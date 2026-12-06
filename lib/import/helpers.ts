@@ -9,6 +9,39 @@ export function str(v: string | undefined): string | undefined {
   return t === '' ? undefined : t
 }
 
+/**
+ * Drop UTM and click-id params from an imported website/booking URL (2026-12-06).
+ *
+ * Imported links are the clinic's Google Business Profile link, which carries
+ * the clinic's own `utm_source=gbp` etc., so a visit we send shows up in their
+ * analytics as Google. 7,413 clinics were cleaned by hand; this keeps new imports
+ * clean. String-level on purpose: host, path, fragment and every other param
+ * stay byte-for-byte. Covers the broken shapes real data has: the query
+ * percent-encoded into the path (`/%3Futm_source%3D...`), `utm_` glued into the
+ * path or fragment, a second `?`, `&amp;` separators, and mangled names
+ * (`keywordutm_source`). Self-check: `npx tsx scripts/check-strip-tracking.ts`.
+ */
+const TRACKING_PARAM = /utm_|^(gclid|fbclid|msclkid|y_source|srsltid|mc_cid|mc_eid|_gl)$/i
+
+export function stripTracking<T extends string | null | undefined>(url: T): T {
+  if (!url) return url
+  let u: string = url
+  const enc = u.search(/%3F(?=[^#]*utm_)/i)
+  if (enc >= 0) u = u.slice(0, enc) + '?' + u.slice(enc + 3).replace(/%3D/gi, '=').replace(/%26/gi, '&')
+  const m = u.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/)
+  if (m?.[2]) {
+    const parts = m[2].slice(1).split(/&(?:amp;)*|\?/).filter(Boolean)
+    const kept = parts.filter((p) => !TRACKING_PARAM.test(p.split('=')[0]))
+    if (kept.length < parts.length) u = m[1] + (kept.length ? '?' + kept.join('&') : '') + (m[3] ?? '')
+  }
+  const i = u.search(/utm_/i)
+  if (i >= 0) {
+    const hash = u.lastIndexOf('#', i)
+    u = u.slice(0, hash >= 0 ? hash : i).replace(/[?&]+$/, '')
+  }
+  return u as T
+}
+
 export function num(v: string | undefined): number | undefined {
   const s = str(v)
   if (s === undefined) return undefined
